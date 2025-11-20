@@ -10,7 +10,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       let body = undefined;
       if (req.method !== 'GET' && req.method !== 'HEAD') {
-        body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+        body = JSON.stringify(req.body);
       }
       
       const response = await fetch(pythonApiUrl, {
