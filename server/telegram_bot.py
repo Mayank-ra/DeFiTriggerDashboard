@@ -96,14 +96,13 @@ Votes are aggregated in real-time and visible on the web dashboard.
     async def handle_vote(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Handle inline keyboard button clicks (votes)"""
         query = update.callback_query
-        await query.answer()
         
         # Parse callback data: "vote_<trigger_id>_<action_id>"
         callback_data = query.data
         parts = callback_data.split('_')
         
         if len(parts) != 3 or parts[0] != 'vote':
-            await query.edit_message_text("Invalid vote data")
+            await query.answer("Invalid vote data", show_alert=True)
             return
         
         trigger_id = parts[1]
@@ -121,29 +120,17 @@ Votes are aggregated in real-time and visible on the web dashboard.
                 }
                 async with session.post(f"{self.api_url}/api/webhook/vote", json=payload) as resp:
                     if resp.status == 200:
-                        await query.edit_message_text(
-                            f"{query.message.text}\n\n✅ Your vote has been recorded!",
-                            parse_mode='Markdown'
-                        )
+                        await query.answer("✅ Vote recorded! Check the dashboard for live results.", show_alert=False)
                     else:
                         result = await resp.json()
                         error_msg = result.get('detail', 'Unknown error')
                         if 'already voted' in error_msg.lower():
-                            await query.edit_message_text(
-                                f"{query.message.text}\n\n⚠️ You've already voted on this trigger.",
-                                parse_mode='Markdown'
-                            )
+                            await query.answer("⚠️ You've already voted on this trigger.", show_alert=True)
                         else:
-                            await query.edit_message_text(
-                                f"{query.message.text}\n\n❌ Vote failed: {error_msg}",
-                                parse_mode='Markdown'
-                            )
+                            await query.answer(f"❌ Vote failed: {error_msg}", show_alert=True)
             except Exception as e:
                 print(f"[Telegram Bot] Error submitting vote: {e}")
-                await query.edit_message_text(
-                    f"{query.message.text}\n\n❌ Unable to submit vote. Please try again.",
-                    parse_mode='Markdown'
-                )
+                await query.answer("❌ Unable to submit vote. Please try again.", show_alert=True)
     
     async def send_trigger_notification(self, trigger_id: str, trigger_type: str, title: str, 
                                        description: str, actions: list, apy: float = None, 

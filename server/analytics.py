@@ -143,7 +143,7 @@ class DeFiLlamaAnalytics:
                             actions_list = json.loads(trigger.actions_json)
                             await self.telegram_bot.send_trigger_notification(
                                 trigger_id=trigger_info['trigger_id'],
-                                trigger_type=trigger_info['description'],
+                                trigger_type=trigger.type.value,
                                 title=trigger_info['title'],
                                 description=trigger_info['description'],
                                 actions=actions_list,
