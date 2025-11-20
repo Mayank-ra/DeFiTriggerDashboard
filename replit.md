@@ -59,16 +59,20 @@ Preferred communication style: Simple, everyday language.
 - `POST /api/webhook/vote` - Accept votes from external systems (Telegram, web)
 - `GET /api/triggers` - Fetch all triggers (active and historical)
 - `GET /api/active-triggers` - Fetch only active triggers for live monitoring
+- `POST /api/telegram/register` - Register Telegram user for notifications (telegram_user_id, telegram_chat_id, telegram_username)
 
 **Data Models (FastAPI/SQLAlchemy):**
-- **Triggers:** id, type (RISK/OPPORTUNITY/HEALTH), title, description, status (ACTIVE/EXECUTED/EXPIRED), created_at, expires_at, actions_json
+- **Triggers:** id, type (RISK/OPPORTUNITY/HEALTH), title, description, status (ACTIVE/EXECUTED/EXPIRED), created_at, expires_at, actions_json, pool_id (for DeFi pool deduplication)
 - **Actions:** Embedded as JSON within triggers (id, description, type)
 - **Votes:** TriggerID, UserID, Choice (ActionID), Weight (default: 1)
+- **Users:** id, telegram_user_id, telegram_chat_id, telegram_username, created_at (for Telegram notifications)
 
 **Business Logic:**
 - Automatic expiration handling based on `expires_at` timestamp
 - Vote aggregation and percentage calculation
 - JSON serialization for flexible action structures
+- **DeFi Llama Analytics Engine:** Background scanner fetches yields from DeFi Llama API every 60 minutes, filters pools with APY > 10% and TVL > $1M, creates triggers automatically with database-based deduplication via pool_id
+- **Telegram Notifications:** Sends formatted messages to registered users when new high-yield opportunities are detected (requires TELEGRAM_BOT_TOKEN in Replit Secrets)
 
 ### Data Storage
 
@@ -106,7 +110,9 @@ Preferred communication style: Simple, everyday language.
 - `fastapi` - Web framework
 - `sqlalchemy` - ORM and database toolkit
 - `pydantic` - Request/response validation
-- `uvicorn` (implied) - ASGI server
+- `uvicorn` - ASGI server
+- `aiohttp` - Async HTTP client for DeFi Llama API
+- `python-telegram-bot` - Telegram Bot API integration
 
 **Build & Development Tools:**
 - Vite with React and TypeScript plugins
@@ -115,12 +121,23 @@ Preferred communication style: Simple, everyday language.
 - PostCSS with Tailwind and Autoprefixer
 
 **Integration Points:**
-- External AI Engine pushes alerts via webhook
-- Telegram Bot posts user votes via webhook
+- **DeFi Llama Analytics Engine** (`server/analytics.py`): Automated background scanner fetches yields every 60 minutes, creates triggers for high-yield opportunities (APY > 10%, TVL > $1M), processes up to 10 pools per scan
+- **Telegram Notification Service** (`server/telegram_service.py`): Sends formatted alerts to registered users with inline voting keyboards, gracefully handles missing bot token
+- External AI Engine can push custom alerts via webhook
+- Telegram Bot accepts user votes via webhook
 - Frontend polls `/api/triggers` every 3 seconds for live updates
 - Support for manual web-based voting simulation
 
 **Environment Configuration:**
 - `DATABASE_URL` - PostgreSQL connection string (required for production)
+- `TELEGRAM_BOT_TOKEN` - Telegram Bot API token (optional - add via Replit Secrets to enable notifications)
 - `NODE_ENV` - Development/production mode switching
 - Vite dev server on port 5000, FastAPI on port 8000
+
+**Recent Changes (Nov 20, 2025):**
+- ✅ Integrated DeFi Llama Analytics Engine with hourly background scanning
+- ✅ Added Telegram notification service for high-yield alerts
+- ✅ Implemented database-based pool deduplication using pool_id column
+- ✅ Added User table to support Telegram user registration
+- ✅ Background scanner successfully tested: 17,661 pools fetched, 632 opportunities found
+- ⏳ Telegram notifications disabled until user provides TELEGRAM_BOT_TOKEN in Replit Secrets
