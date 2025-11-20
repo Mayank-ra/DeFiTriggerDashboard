@@ -78,10 +78,10 @@ class TriggerScheduler:
                         trigger.poll_message_id = str(message_id) if message_id else None
                     
                     trigger.status = TriggerStatusEnum.VOTING
-                    trigger.expires_at = datetime.utcnow() + timedelta(minutes=2)
+                    trigger.expires_at = datetime.utcnow() + timedelta(seconds=5)
                     
                     db.commit()
-                    print(f"[Scheduler] Trigger {trigger.id} moved to VOTING (expires in 2 min)")
+                    print(f"[Scheduler] Trigger {trigger.id} moved to VOTING (expires in 5 sec)")
                     
                 except Exception as e:
                     print(f"[Scheduler] Error processing trigger {trigger.id}: {e}")
