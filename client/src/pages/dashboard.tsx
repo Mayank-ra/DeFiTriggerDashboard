@@ -1,10 +1,25 @@
 import { Layout } from '@/components/layout';
 import { TriggerCard } from '@/components/trigger-card';
-import { MOCK_TRIGGERS } from '@/lib/mock-data';
 import { Activity } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Trigger } from '@/lib/mock-data';
+
+async function fetchTriggers(): Promise<Trigger[]> {
+  const response = await fetch('/api/triggers');
+  if (!response.ok) {
+    throw new Error('Failed to fetch triggers');
+  }
+  return response.json();
+}
 
 export default function Dashboard() {
-  const activeTriggers = MOCK_TRIGGERS.filter(t => t.status === 'ACTIVE');
+  const { data: triggers = [], isLoading, error } = useQuery({
+    queryKey: ['triggers'],
+    queryFn: fetchTriggers,
+    refetchInterval: 3000,
+  });
+
+  const activeTriggers = triggers.filter(t => t.status === 'ACTIVE');
 
   return (
     <Layout>
@@ -21,11 +36,25 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-        {activeTriggers.map(trigger => (
-          <TriggerCard key={trigger.id} trigger={trigger} />
-        ))}
-      </div>
+      {isLoading && (
+        <div className="text-center text-muted-foreground font-mono py-12">
+          <div className="animate-pulse">Loading triggers...</div>
+        </div>
+      )}
+
+      {error && (
+        <div className="text-center text-destructive font-mono py-12 border border-destructive/50 bg-destructive/10 p-6">
+          Error loading triggers. Please check your API connection.
+        </div>
+      )}
+
+      {!isLoading && !error && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+          {activeTriggers.map(trigger => (
+            <TriggerCard key={trigger.id} trigger={trigger} />
+          ))}
+        </div>
+      )}
     </Layout>
   );
 }

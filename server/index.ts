@@ -1,6 +1,7 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { spawn } from "child_process";
 
 const app = express();
 
@@ -47,6 +48,29 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  log("Starting Python FastAPI backend...");
+  const pythonProcess = spawn("python", ["main.py"], {
+    stdio: "inherit",
+    detached: false
+  });
+
+  pythonProcess.on("error", (err) => {
+    log(`Python process error: ${err.message}`);
+  });
+
+  process.on("SIGTERM", () => {
+    pythonProcess.kill();
+    process.exit(0);
+  });
+
+  process.on("SIGINT", () => {
+    pythonProcess.kill();
+    process.exit(0);
+  });
+
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  log("Python backend started");
+
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

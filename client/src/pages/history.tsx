@@ -1,11 +1,26 @@
 import { Layout } from '@/components/layout';
-import { MOCK_TRIGGERS } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { CheckCircle, XCircle, Clock } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Trigger } from '@/lib/mock-data';
+
+async function fetchTriggers(): Promise<Trigger[]> {
+  const response = await fetch('/api/triggers');
+  if (!response.ok) {
+    throw new Error('Failed to fetch triggers');
+  }
+  return response.json();
+}
 
 export default function HistoryPage() {
-  const allTriggers = [...MOCK_TRIGGERS].sort((a, b) => 
+  const { data: triggers = [], isLoading } = useQuery({
+    queryKey: ['triggers'],
+    queryFn: fetchTriggers,
+    refetchInterval: 3000,
+  });
+
+  const allTriggers = [...triggers].sort((a, b) => 
     new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 
@@ -20,69 +35,74 @@ export default function HistoryPage() {
         </div>
       </div>
 
-      <div className="bg-card border border-border overflow-hidden relative">
-        {/* Decorative Header Line */}
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary via-accent to-transparent opacity-50" />
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-border bg-muted/20">
-                <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground">ID</th>
-                <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground">Type</th>
-                <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground">Description</th>
-                <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground">Result</th>
-                <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground text-right">Time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/50">
-              {allTriggers.map((trigger) => {
-                 const winningVote = trigger.votes.reduce((prev, current) => (prev.count > current.count) ? prev : current);
-                 const winningAction = trigger.actions.find(a => a.id === winningVote.choiceId);
-
-                 return (
-                  <tr key={trigger.id} className="group hover:bg-white/5 transition-colors font-mono text-sm">
-                    <td className="p-4 text-muted-foreground">{trigger.id.split('-')[1]}</td>
-                    <td className="p-4">
-                      <span className={cn(
-                        "px-2 py-1 text-[10px] font-bold uppercase border",
-                        trigger.type === 'RISK' ? "text-destructive border-destructive/30 bg-destructive/10" :
-                        trigger.type === 'OPPORTUNITY' ? "text-primary border-primary/30 bg-primary/10" :
-                        "text-accent border-accent/30 bg-accent/10"
-                      )}>
-                        {trigger.type}
-                      </span>
-                    </td>
-                    <td className="p-4 max-w-md">
-                      <div className="font-bold text-foreground mb-1">{trigger.title}</div>
-                      <div className="text-xs text-muted-foreground truncate">{trigger.description}</div>
-                    </td>
-                    <td className="p-4">
-                      <div className="flex items-center gap-2">
-                        {trigger.status === 'EXECUTED' ? (
-                          <CheckCircle className="w-4 h-4 text-primary" />
-                        ) : trigger.status === 'EXPIRED' ? (
-                          <XCircle className="w-4 h-4 text-muted-foreground" />
-                        ) : (
-                          <Clock className="w-4 h-4 text-accent animate-pulse" />
-                        )}
-                        <span className={cn(
-                          trigger.status === 'ACTIVE' ? "text-accent" : "text-foreground"
-                        )}>
-                          {trigger.status === 'ACTIVE' ? 'Pending...' : winningAction?.description}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="p-4 text-right text-muted-foreground">
-                      {format(new Date(trigger.createdAt), 'HH:mm:ss')}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {isLoading ? (
+        <div className="text-center text-muted-foreground font-mono py-12">
+          <div className="animate-pulse">Loading history...</div>
         </div>
-      </div>
+      ) : (
+        <div className="bg-card border border-border overflow-hidden relative">
+          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary via-accent to-transparent opacity-50" />
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border bg-muted/20">
+                  <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground">ID</th>
+                  <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground">Type</th>
+                  <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground">Description</th>
+                  <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground">Result</th>
+                  <th className="p-4 text-xs uppercase tracking-widest font-mono text-muted-foreground text-right">Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/50">
+                {allTriggers.map((trigger) => {
+                  const winningVote = trigger.votes.reduce((prev, current) => (prev.count > current.count) ? prev : current, trigger.votes[0]);
+                  const winningAction = trigger.actions.find(a => a.id === winningVote?.choiceId);
+
+                  return (
+                    <tr key={trigger.id} className="group hover:bg-white/5 transition-colors font-mono text-sm">
+                      <td className="p-4 text-muted-foreground">{trigger.id.split('-')[1]}</td>
+                      <td className="p-4">
+                        <span className={cn(
+                          "px-2 py-1 text-[10px] font-bold uppercase border",
+                          trigger.type === 'RISK' ? "text-destructive border-destructive/30 bg-destructive/10" :
+                          trigger.type === 'OPPORTUNITY' ? "text-primary border-primary/30 bg-primary/10" :
+                          "text-accent border-accent/30 bg-accent/10"
+                        )}>
+                          {trigger.type}
+                        </span>
+                      </td>
+                      <td className="p-4 max-w-md">
+                        <div className="font-bold text-foreground mb-1">{trigger.title}</div>
+                        <div className="text-xs text-muted-foreground truncate">{trigger.description}</div>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-2">
+                          {trigger.status === 'EXECUTED' ? (
+                            <CheckCircle className="w-4 h-4 text-primary" />
+                          ) : trigger.status === 'EXPIRED' ? (
+                            <XCircle className="w-4 h-4 text-muted-foreground" />
+                          ) : (
+                            <Clock className="w-4 h-4 text-accent animate-pulse" />
+                          )}
+                          <span className={cn(
+                            trigger.status === 'ACTIVE' ? "text-accent" : "text-foreground"
+                          )}>
+                            {trigger.status === 'ACTIVE' ? 'Pending...' : winningAction?.description || 'N/A'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="p-4 text-right text-muted-foreground">
+                        {format(new Date(trigger.createdAt), 'HH:mm:ss')}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </Layout>
   );
 }
