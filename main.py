@@ -225,71 +225,78 @@ def trigger_to_response(trigger: TriggerDB) -> TriggerResponse:
 @app.get("/api/triggers", response_model=List[TriggerResponse])
 def get_triggers():
     db = next(get_db())
-    triggers = db.query(TriggerDB).all()
-    return [trigger_to_response(trigger) for trigger in triggers]
+    try:
+        triggers = db.query(TriggerDB).all()
+        return [trigger_to_response(trigger) for trigger in triggers]
+    finally:
+        db.close()
 
 @app.post("/api/webhook/trigger", response_model=TriggerResponse)
 def create_trigger(request: CreateTriggerRequest):
     db = next(get_db())
-    
-    trigger_count = db.query(TriggerDB).count()
-    trigger_id = f"trig-{str(trigger_count + 1).zfill(3)}"
-    
-    expires_at = datetime.utcnow() + timedelta(minutes=request.expiresInMinutes)
-    
-    actions_json = json.dumps([action.model_dump() for action in request.actions])
-    
-    new_trigger = TriggerDB(
-        id=trigger_id,
-        type=request.type,
-        title=request.title,
-        description=request.description,
-        status=TriggerStatusEnum.PENDING,
-        expires_at=expires_at,
-        actions_json=actions_json
-    )
-    
-    db.add(new_trigger)
-    db.commit()
-    db.refresh(new_trigger)
-    
-    return trigger_to_response(new_trigger)
+    try:
+        trigger_count = db.query(TriggerDB).count()
+        trigger_id = f"trig-{str(trigger_count + 1).zfill(3)}"
+        
+        expires_at = datetime.utcnow() + timedelta(minutes=request.expiresInMinutes)
+        
+        actions_json = json.dumps([action.model_dump() for action in request.actions])
+        
+        new_trigger = TriggerDB(
+            id=trigger_id,
+            type=request.type,
+            title=request.title,
+            description=request.description,
+            status=TriggerStatusEnum.PENDING,
+            expires_at=expires_at,
+            actions_json=actions_json
+        )
+        
+        db.add(new_trigger)
+        db.commit()
+        db.refresh(new_trigger)
+        
+        return trigger_to_response(new_trigger)
+    finally:
+        db.close()
 
 @app.post("/api/webhook/vote")
 def create_vote(request: CreateVoteRequest):
     db = next(get_db())
-    
-    trigger = db.query(TriggerDB).filter(TriggerDB.id == request.triggerId).first()
-    if not trigger:
-        raise HTTPException(status_code=404, detail="Trigger not found")
-    
-    if trigger.status not in [TriggerStatusEnum.PENDING, TriggerStatusEnum.VOTING]:
-        raise HTTPException(status_code=400, detail="Voting is closed for this trigger")
-    
-    actions = json.loads(trigger.actions_json)
-    action_ids = [action["id"] for action in actions]
-    if request.choiceId not in action_ids:
-        raise HTTPException(status_code=400, detail="Invalid choice ID")
-    
-    existing_vote = db.query(VoteDB).filter(
-        VoteDB.trigger_id == request.triggerId,
-        VoteDB.user_id == request.userId
-    ).first()
-    
-    if existing_vote:
-        raise HTTPException(status_code=400, detail="User has already voted on this trigger")
-    
-    new_vote = VoteDB(
-        trigger_id=request.triggerId,
-        user_id=request.userId,
-        choice_id=request.choiceId,
-        weight=request.weight
-    )
-    
-    db.add(new_vote)
-    db.commit()
-    
-    return {"success": True, "message": "Vote recorded"}
+    try:
+        trigger = db.query(TriggerDB).filter(TriggerDB.id == request.triggerId).first()
+        if not trigger:
+            raise HTTPException(status_code=404, detail="Trigger not found")
+        
+        if trigger.status not in [TriggerStatusEnum.PENDING, TriggerStatusEnum.VOTING]:
+            raise HTTPException(status_code=400, detail="Voting is closed for this trigger")
+        
+        actions = json.loads(trigger.actions_json)
+        action_ids = [action["id"] for action in actions]
+        if request.choiceId not in action_ids:
+            raise HTTPException(status_code=400, detail="Invalid choice ID")
+        
+        existing_vote = db.query(VoteDB).filter(
+            VoteDB.trigger_id == request.triggerId,
+            VoteDB.user_id == request.userId
+        ).first()
+        
+        if existing_vote:
+            raise HTTPException(status_code=400, detail="User has already voted on this trigger")
+        
+        new_vote = VoteDB(
+            trigger_id=request.triggerId,
+            user_id=request.userId,
+            choice_id=request.choiceId,
+            weight=request.weight
+        )
+        
+        db.add(new_vote)
+        db.commit()
+        
+        return {"success": True, "message": "Vote recorded"}
+    finally:
+        db.close()
 
 @app.get("/api/health")
 def health_check():
@@ -335,71 +342,78 @@ class TriggerRuleResponse(BaseModel):
 @app.get("/api/rules", response_model=List[TriggerRuleResponse])
 def get_trigger_rules():
     db = next(get_db())
-    rules = db.query(TriggerRuleDB).all()
-    
-    return [
-        TriggerRuleResponse(
-            id=rule.id,
-            name=rule.name,
-            trigger_type=rule.trigger_type.value,
-            parameters=json.loads(rule.parameters),
-            vote_options=json.loads(rule.vote_options),
-            is_active=bool(rule.is_active),
-            created_at=rule.created_at.isoformat()
-        )
-        for rule in rules
-    ]
+    try:
+        rules = db.query(TriggerRuleDB).all()
+        
+        return [
+            TriggerRuleResponse(
+                id=rule.id,
+                name=rule.name,
+                trigger_type=rule.trigger_type.value,
+                parameters=json.loads(rule.parameters),
+                vote_options=json.loads(rule.vote_options),
+                is_active=bool(rule.is_active),
+                created_at=rule.created_at.isoformat()
+            )
+            for rule in rules
+        ]
+    finally:
+        db.close()
 
 @app.post("/api/rules", response_model=TriggerRuleResponse)
 def create_trigger_rule(request: CreateTriggerRuleRequest):
     db = next(get_db())
-    
-    # Validate parameters based on trigger type
-    if request.trigger_type == RuleTypeEnum.YIELD:
-        YieldRuleParameters(**request.parameters)
-    elif request.trigger_type == RuleTypeEnum.RISK_TVL:
-        RiskTVLRuleParameters(**request.parameters)
-    elif request.trigger_type == RuleTypeEnum.LIQUIDATION:
-        LiquidationRuleParameters(**request.parameters)
-    elif request.trigger_type == RuleTypeEnum.PEG:
-        PegRuleParameters(**request.parameters)
-    elif request.trigger_type == RuleTypeEnum.HACK:
-        HackRuleParameters(**request.parameters)
-    
-    new_rule = TriggerRuleDB(
-        name=request.name,
-        trigger_type=request.trigger_type,
-        parameters=json.dumps(request.parameters),
-        vote_options=json.dumps(request.vote_options),
-        is_active=1 if request.is_active else 0
-    )
-    
-    db.add(new_rule)
-    db.commit()
-    db.refresh(new_rule)
-    
-    return TriggerRuleResponse(
-        id=new_rule.id,
-        name=new_rule.name,
-        trigger_type=new_rule.trigger_type.value,
-        parameters=json.loads(new_rule.parameters),
-        vote_options=json.loads(new_rule.vote_options),
-        is_active=bool(new_rule.is_active),
-        created_at=new_rule.created_at.isoformat()
-    )
+    try:
+        # Validate parameters based on trigger type
+        if request.trigger_type == RuleTypeEnum.YIELD:
+            YieldRuleParameters(**request.parameters)
+        elif request.trigger_type == RuleTypeEnum.RISK_TVL:
+            RiskTVLRuleParameters(**request.parameters)
+        elif request.trigger_type == RuleTypeEnum.LIQUIDATION:
+            LiquidationRuleParameters(**request.parameters)
+        elif request.trigger_type == RuleTypeEnum.PEG:
+            PegRuleParameters(**request.parameters)
+        elif request.trigger_type == RuleTypeEnum.HACK:
+            HackRuleParameters(**request.parameters)
+        
+        new_rule = TriggerRuleDB(
+            name=request.name,
+            trigger_type=request.trigger_type,
+            parameters=json.dumps(request.parameters),
+            vote_options=json.dumps(request.vote_options),
+            is_active=1 if request.is_active else 0
+        )
+        
+        db.add(new_rule)
+        db.commit()
+        db.refresh(new_rule)
+        
+        return TriggerRuleResponse(
+            id=new_rule.id,
+            name=new_rule.name,
+            trigger_type=new_rule.trigger_type.value,
+            parameters=json.loads(new_rule.parameters),
+            vote_options=json.loads(new_rule.vote_options),
+            is_active=bool(new_rule.is_active),
+            created_at=new_rule.created_at.isoformat()
+        )
+    finally:
+        db.close()
 
 @app.delete("/api/rules/{rule_id}")
 def delete_trigger_rule(rule_id: int):
     db = next(get_db())
-    
-    rule = db.query(TriggerRuleDB).filter(TriggerRuleDB.id == rule_id).first()
-    if not rule:
-        raise HTTPException(status_code=404, detail="Rule not found")
-    
-    db.delete(rule)
-    db.commit()
-    
-    return {"success": True, "message": "Rule deleted successfully"}
+    try:
+        rule = db.query(TriggerRuleDB).filter(TriggerRuleDB.id == rule_id).first()
+        if not rule:
+            raise HTTPException(status_code=404, detail="Rule not found")
+        
+        db.delete(rule)
+        db.commit()
+        
+        return {"success": True, "message": "Rule deleted successfully"}
+    finally:
+        db.close()
 
 class RegisterTelegramUserRequest(BaseModel):
     telegram_user_id: str
@@ -409,7 +423,6 @@ class RegisterTelegramUserRequest(BaseModel):
 @app.post("/api/telegram/register")
 async def register_telegram_user(request: RegisterTelegramUserRequest):
     db = next(get_db())
-    
     try:
         existing_user = db.query(UserDB).filter(
             UserDB.telegram_user_id == request.telegram_user_id
@@ -429,10 +442,11 @@ async def register_telegram_user(request: RegisterTelegramUserRequest):
         db.refresh(new_user)
         
         return {"success": True, "message": "User registered successfully", "user_id": new_user.id}
-    
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
+    finally:
+        db.close()
 
 if __name__ == "__main__":
     import uvicorn
