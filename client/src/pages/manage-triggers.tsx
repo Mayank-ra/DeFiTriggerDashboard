@@ -31,7 +31,11 @@ async function createRule(rule: any): Promise<TriggerRule> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(rule),
   });
-  if (!response.ok) throw new Error('Failed to create rule');
+  if (!response.ok) {
+    const errorData = await response.json();
+    console.error('Rule creation failed:', errorData);
+    throw new Error(errorData.detail?.[0]?.msg || errorData.detail || 'Failed to create rule');
+  }
   return response.json();
 }
 
@@ -80,8 +84,9 @@ export default function ManageTriggers() {
       setVoteOptionA('Farm It');
       setVoteOptionB('Ignore');
     },
-    onError: () => {
-      toast.error('Failed to create trigger rule');
+    onError: (error: Error) => {
+      console.error('Create rule error:', error);
+      toast.error(error.message || 'Failed to create trigger rule');
     },
   });
 
