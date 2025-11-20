@@ -16,9 +16,13 @@ import os
 async def lifespan(app: FastAPI):
     from server.analytics import DeFiLlamaAnalytics
     from server.telegram_bot import DeFiTelegramBot
+    from server.wallet import WalletService
+    from server.scheduler import TriggerScheduler
     
     telegram_bot = DeFiTelegramBot(SessionLocal)
     analytics = DeFiLlamaAnalytics(SessionLocal, telegram_bot=telegram_bot)
+    wallet = WalletService()
+    scheduler = TriggerScheduler(SessionLocal, analytics, telegram_bot, wallet)
     
     scanner_task = asyncio.create_task(analytics.start_background_scanner(interval_minutes=60))
     
@@ -29,7 +33,11 @@ async def lifespan(app: FastAPI):
     else:
         print("[Startup] No Telegram bot token - bot disabled")
     
+    await scheduler.start()
+    
     app.state.telegram_bot = telegram_bot
+    app.state.scheduler = scheduler
+    app.state.wallet = wallet
     
     yield
     
@@ -37,6 +45,8 @@ async def lifespan(app: FastAPI):
     if bot_task:
         await telegram_bot.stop_bot()
         bot_task.cancel()
+    
+    scheduler.stop()
     
     try:
         await scanner_task
@@ -66,8 +76,11 @@ class TriggerTypeEnum(str, enum.Enum):
     HEALTH = "HEALTH"
 
 class TriggerStatusEnum(str, enum.Enum):
-    ACTIVE = "ACTIVE"
-    EXECUTED = "EXECUTED"
+    PENDING = "PENDING"
+    VOTING = "VOTING"
+    EXECUTING = "EXECUTING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
     EXPIRED = "EXPIRED"
 
 class RuleTypeEnum(str, enum.Enum):
@@ -93,11 +106,14 @@ class TriggerDB(Base):
     type = Column(SQLEnum(TriggerTypeEnum), nullable=False)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=False)
-    status = Column(SQLEnum(TriggerStatusEnum), default=TriggerStatusEnum.ACTIVE)
+    status = Column(SQLEnum(TriggerStatusEnum), default=TriggerStatusEnum.PENDING)
     created_at = Column(DateTime, default=datetime.utcnow)
     expires_at = Column(DateTime, nullable=False)
     actions_json = Column(Text, nullable=False)
     pool_id = Column(String, nullable=True, index=True)
+    poll_message_id = Column(String, nullable=True)
+    winning_action = Column(String, nullable=True)
+    execution_tx_hash = Column(String, nullable=True)
     
     votes = relationship("VoteDB", back_populates="trigger", cascade="all, delete-orphan")
 
@@ -228,7 +244,7 @@ def create_trigger(request: CreateTriggerRequest):
         type=request.type,
         title=request.title,
         description=request.description,
-        status=TriggerStatusEnum.ACTIVE,
+        status=TriggerStatusEnum.PENDING,
         expires_at=expires_at,
         actions_json=actions_json
     )
@@ -247,8 +263,8 @@ def create_vote(request: CreateVoteRequest):
     if not trigger:
         raise HTTPException(status_code=404, detail="Trigger not found")
     
-    if trigger.status != TriggerStatusEnum.ACTIVE:
-        raise HTTPException(status_code=400, detail="Trigger is not active")
+    if trigger.status not in [TriggerStatusEnum.PENDING, TriggerStatusEnum.VOTING]:
+        raise HTTPException(status_code=400, detail="Voting is closed for this trigger")
     
     actions = json.loads(trigger.actions_json)
     action_ids = [action["id"] for action in actions]
