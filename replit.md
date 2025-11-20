@@ -156,3 +156,15 @@ Preferred communication style: Simple, everyday language.
   - All executors respect rule parameters and vote_options
   - Pydantic validation for all 5 rule types (YieldRuleParameters, RiskTVLRuleParameters, LiquidationRuleParameters, PegRuleParameters, HackRuleParameters)
   - Analytics engine dispatcher calls all 5 executors sequentially every 60 minutes
+- ✅ **Autonomous Execution Loop & Web3 Wallet Integration - COMPLETE**:
+  - **Updated TriggerStatusEnum**: PENDING, VOTING, EXECUTING, COMPLETED, FAILED, EXPIRED (removed ACTIVE)
+  - **TriggerDB Schema**: Added poll_message_id, winning_action, execution_tx_hash fields
+  - **WalletService** (`server/wallet.py`): Web3.py integration with Arbitrum mainnet, supports simulation mode (no private key) or real execution (PRIVATE_KEY env var), implements transfer/swap/deposit/withdraw/repay/revoke actions
+  - **TriggerScheduler** (`server/scheduler.py`): APScheduler running 60-second loop with 3 phases:
+    - **Phase A (Detection)**: PENDING → VOTING (sends Telegram voting poll with 15-min expiry)
+    - **Phase B (Resolution)**: VOTING → EXECUTING (tallies votes, determines winning action)
+    - **Phase C (Execution)**: EXECUTING → COMPLETED/FAILED (calls WalletService, stores tx hash, sends Telegram confirmation)
+  - **Lifecycle Flow**: Analytics creates PENDING → Scheduler opens VOTING → Community votes → Scheduler executes winner → On-chain transaction → COMPLETED with tx hash
+  - **API Updates**: /api/webhook/trigger creates PENDING triggers, /api/webhook/vote allows voting on PENDING/VOTING status
+  - **Deduplication**: Analytics checks for PENDING/VOTING/EXECUTING status to prevent duplicates while allowing re-creation after completion
+  - **Environment Variables**: PRIVATE_KEY (optional - enables real on-chain execution), RPC_URL (defaults to Arbitrum mainnet)
