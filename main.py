@@ -297,6 +297,9 @@ class PegRuleParameters(BaseModel):
     token_address: str
     threshold_price: float
 
+class HackRuleParameters(BaseModel):
+    pass
+
 class CreateTriggerRuleRequest(BaseModel):
     name: str
     trigger_type: RuleTypeEnum
@@ -344,6 +347,8 @@ def create_trigger_rule(request: CreateTriggerRuleRequest):
         LiquidationRuleParameters(**request.parameters)
     elif request.trigger_type == RuleTypeEnum.PEG:
         PegRuleParameters(**request.parameters)
+    elif request.trigger_type == RuleTypeEnum.HACK:
+        HackRuleParameters(**request.parameters)
     
     new_rule = TriggerRuleDB(
         name=request.name,
