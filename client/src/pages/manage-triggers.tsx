@@ -19,7 +19,7 @@ interface TriggerRule {
   created_at: string;
 }
 
-const API_BASE = window.location.hostname === 'localhost' ? 'http://localhost:8000' : '';
+const API_BASE = import.meta.env.DEV ? 'http://localhost:8000' : '';
 
 async function fetchRules(): Promise<TriggerRule[]> {
   const response = await fetch(`${API_BASE}/api/rules`);
