@@ -19,7 +19,7 @@ export default function Dashboard() {
     refetchInterval: 3000,
   });
 
-  const activeTriggers = triggers.filter(t => t.status === 'ACTIVE');
+  const activeTriggers = triggers.filter(t => t.status === 'PENDING' || t.status === 'VOTING');
 
   return (
     <Layout>
