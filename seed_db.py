@@ -15,7 +15,7 @@ triggers_data = [
         "type": TriggerTypeEnum.RISK,
         "title": "Liquidation Risk Alert",
         "description": "ETH-A Vault #4420 collateral ratio dropped below 150%. Immediate action required to prevent liquidation.",
-        "status": TriggerStatusEnum.ACTIVE,
+        "status": TriggerStatusEnum.VOTING,
         "created_at": NOW - timedelta(minutes=10),
         "expires_at": NOW + timedelta(minutes=5),
         "actions_json": json.dumps([
@@ -33,7 +33,7 @@ triggers_data = [
         "type": TriggerTypeEnum.OPPORTUNITY,
         "title": "Yield Arbitrage Opportunity",
         "description": "Detected 4.2% APY spread between Aave v3 and Compound v3 for USDC. Recommended strategy: Flash loan arb.",
-        "status": TriggerStatusEnum.ACTIVE,
+        "status": TriggerStatusEnum.VOTING,
         "created_at": NOW - timedelta(minutes=2),
         "expires_at": NOW + timedelta(minutes=15),
         "actions_json": json.dumps([
@@ -51,7 +51,7 @@ triggers_data = [
         "type": TriggerTypeEnum.HEALTH,
         "title": "Protocol Governance Vote",
         "description": "Proposal AIP-88: Increase LTV for WBTC from 70% to 75%.",
-        "status": TriggerStatusEnum.ACTIVE,
+        "status": TriggerStatusEnum.VOTING,
         "created_at": NOW - timedelta(days=1),
         "expires_at": NOW + timedelta(days=2),
         "actions_json": json.dumps([
@@ -70,7 +70,7 @@ triggers_data = [
         "type": TriggerTypeEnum.RISK,
         "title": "Oracle Deviation Warning",
         "description": "Chainlink ETH/USD price deviating 2% from Uniswap TWAP. Potential manipulation attack vector.",
-        "status": TriggerStatusEnum.EXECUTED,
+        "status": TriggerStatusEnum.COMPLETED,
         "created_at": NOW - timedelta(hours=5),
         "expires_at": NOW - timedelta(hours=4),
         "actions_json": json.dumps([

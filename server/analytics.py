@@ -68,7 +68,7 @@ class DeFiLlamaAnalytics:
             if pool_id:
                 existing = db.query(TriggerDB).filter(
                     TriggerDB.pool_id == pool_id,
-                    TriggerDB.status == TriggerStatusEnum.ACTIVE
+                    TriggerDB.status.in_([TriggerStatusEnum.PENDING, TriggerStatusEnum.VOTING, TriggerStatusEnum.EXECUTING])
                 ).first()
                 
                 if existing:
@@ -100,7 +100,7 @@ class DeFiLlamaAnalytics:
                 type=trigger_type_enum,
                 title=title,
                 description=description,
-                status=TriggerStatusEnum.ACTIVE,
+                status=TriggerStatusEnum.PENDING,
                 expires_at=expires_at,
                 actions_json=actions_json,
                 pool_id=pool_id

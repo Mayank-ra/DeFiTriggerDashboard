@@ -1,0 +1,65 @@
+Task: Implement Autonomous Execution Loop & Wallet Integration
+
+We need to close the loop. I want the bot to automatically manage the entire lifecycle of a trigger: detecting it, opening a vote, waiting for the result, and executing the on-chain transaction using a wallet.
+
+1. Database Schema Update (State Machine) Update the Triggers table to include a status lifecycle:
+
+Add column status: Enum(PENDING, VOTING, EXECUTING, COMPLETED, FAILED).
+
+Add column poll_message_id: String (To track the Telegram poll).
+
+Add column winning_action: String.
+
+Add column execution_tx_hash: String.
+
+Add column expires_at: DateTime (Voting deadline).
+
+2. Wallet Service (server/wallet.py) Create a module to handle on-chain execution using web3.py.
+
+Setup: Initialize Web3 with an RPC URL (use a public Arbitrum/Optimism endpoint) and load a PRIVATE_KEY from environment variables.
+
+Function execute_action(action_type, params):
+
+If action_type == "transfer": Build and sign a simple ETH transfer (for testing).
+
+If action_type == "swap": Stub this function (print "Swapping {token} on Uniswap").
+
+Crucial: This function must return the transaction hash (tx_hash).
+
+3. The Lifecycle Scheduler (server/scheduler.py) Use APScheduler (install if needed) to run a control loop every 60 seconds. It must handle three phases:
+
+Phase A: Detection (Pending -> Voting)
+
+Run the analytics.py logic.
+
+If a new Trigger is found, save it with status VOTING and expires_at = now + 15 minutes.
+
+Action: Send a Telegram Message with an Inline Keyboard for voting. Save the message_id.
+
+Phase B: Resolution (Voting -> Executing)
+
+Query DB for triggers where status == "VOTING" AND expires_at < now.
+
+Tally Votes: Count votes from the Votes table for this trigger.
+
+Decision: Identify the action_id with the highest votes.
+
+Update status to EXECUTING and set winning_action.
+
+Action: Send Telegram message: "🗳️ Voting Closed. Winner: [Action]. Executing..."
+
+Phase C: Execution (Executing -> Completed)
+
+Query DB for triggers where status == "EXECUTING".
+
+Call Wallet: Pass the winning_action to wallet.execute_action().
+
+On Success: Update status to COMPLETED, save tx_hash.
+
+Action: Send Telegram message: "✅ Execution Confirmed! TX: [Link to Arbiscan]."
+
+4. Integration
+
+Update main.py to start this Scheduler on app startup (@app.on_event("startup")).
+
+Ensure the PRIVATE_KEY is read securely from os.getenv.
