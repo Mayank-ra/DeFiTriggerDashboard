@@ -8,13 +8,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const pythonApiUrl = `http://localhost:8000/api${apiPath}`;
     
     try {
+      let body = undefined;
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+      }
+      
       const response = await fetch(pythonApiUrl, {
         method: req.method,
         headers: {
           'Content-Type': 'application/json',
           ...req.headers as Record<string, string>,
         },
-        body: req.method !== 'GET' && req.method !== 'HEAD' ? JSON.stringify(req.body) : undefined,
+        body,
       });
       
       const data = await response.json();
