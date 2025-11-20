@@ -15,27 +15,35 @@ import os
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from server.analytics import DeFiLlamaAnalytics
-    from server.telegram_service import TelegramNotificationService
+    from server.telegram_bot import DeFiTelegramBot
     
-    telegram_service = TelegramNotificationService(SessionLocal)
-    analytics = DeFiLlamaAnalytics(SessionLocal, telegram_service=telegram_service)
+    telegram_bot = DeFiTelegramBot(SessionLocal)
+    analytics = DeFiLlamaAnalytics(SessionLocal, telegram_bot=telegram_bot)
     
     scanner_task = asyncio.create_task(analytics.start_background_scanner(interval_minutes=60))
     
-    if telegram_service.is_enabled():
-        print("[Startup] Telegram bot token found - notifications enabled")
+    bot_task = None
+    if telegram_bot.is_enabled():
+        print("[Startup] Telegram bot token found - starting bot")
+        bot_task = asyncio.create_task(telegram_bot.start_bot())
     else:
-        print("[Startup] No Telegram bot token - notifications disabled")
+        print("[Startup] No Telegram bot token - bot disabled")
     
-    app.state.telegram_service = telegram_service
+    app.state.telegram_bot = telegram_bot
     
     yield
     
     scanner_task.cancel()
+    if bot_task:
+        await telegram_bot.stop_bot()
+        bot_task.cancel()
+    
     try:
         await scanner_task
+        if bot_task:
+            await bot_task
     except asyncio.CancelledError:
-        print("[Shutdown] Background scanner stopped")
+        print("[Shutdown] Background tasks stopped")
 
 app = FastAPI(lifespan=lifespan)
 
@@ -260,13 +268,31 @@ class RegisterTelegramUserRequest(BaseModel):
 
 @app.post("/api/telegram/register")
 async def register_telegram_user(request: RegisterTelegramUserRequest):
-    telegram_service = app.state.telegram_service
-    result = await telegram_service.register_user(
-        telegram_user_id=request.telegram_user_id,
-        telegram_chat_id=request.telegram_chat_id,
-        telegram_username=request.telegram_username
-    )
-    return result
+    db = next(get_db())
+    
+    try:
+        existing_user = db.query(UserDB).filter(
+            UserDB.telegram_user_id == request.telegram_user_id
+        ).first()
+        
+        if existing_user:
+            return {"success": True, "message": "User already registered", "user_id": existing_user.id}
+        
+        new_user = UserDB(
+            telegram_user_id=request.telegram_user_id,
+            telegram_chat_id=request.telegram_chat_id,
+            telegram_username=request.telegram_username
+        )
+        
+        db.add(new_user)
+        db.commit()
+        db.refresh(new_user)
+        
+        return {"success": True, "message": "User registered successfully", "user_id": new_user.id}
+    
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Registration failed: {str(e)}")
 
 if __name__ == "__main__":
     import uvicorn
