@@ -1,6 +1,220 @@
-def main():
-    print("Hello from repl-nix-workspace!")
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import List, Optional
+from datetime import datetime, timedelta
+from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, ForeignKey, Enum as SQLEnum
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker, Session, relationship
+import enum
+import json
 
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+SQLALCHEMY_DATABASE_URL = "sqlite:///./defi_triggers.db"
+engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+
+class TriggerTypeEnum(str, enum.Enum):
+    RISK = "RISK"
+    OPPORTUNITY = "OPPORTUNITY"
+    HEALTH = "HEALTH"
+
+class TriggerStatusEnum(str, enum.Enum):
+    ACTIVE = "ACTIVE"
+    EXECUTED = "EXECUTED"
+    EXPIRED = "EXPIRED"
+
+class TriggerDB(Base):
+    __tablename__ = "triggers"
+    
+    id = Column(String, primary_key=True)
+    type = Column(SQLEnum(TriggerTypeEnum), nullable=False)
+    title = Column(String, nullable=False)
+    description = Column(Text, nullable=False)
+    status = Column(SQLEnum(TriggerStatusEnum), default=TriggerStatusEnum.ACTIVE)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    actions_json = Column(Text, nullable=False)
+    
+    votes = relationship("VoteDB", back_populates="trigger", cascade="all, delete-orphan")
+
+class VoteDB(Base):
+    __tablename__ = "votes"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    trigger_id = Column(String, ForeignKey("triggers.id"), nullable=False)
+    user_id = Column(String, nullable=False)
+    choice_id = Column(String, nullable=False)
+    weight = Column(Integer, default=1)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    trigger = relationship("TriggerDB", back_populates="votes")
+
+Base.metadata.create_all(bind=engine)
+
+class ActionModel(BaseModel):
+    id: str
+    description: str
+    type: str
+
+class VoteModel(BaseModel):
+    choiceId: str
+    count: int
+    percentage: int
+
+class TriggerResponse(BaseModel):
+    id: str
+    type: str
+    title: str
+    description: str
+    status: str
+    createdAt: str
+    expiresAt: str
+    actions: List[ActionModel]
+    votes: List[VoteModel]
+    totalVotes: int
+
+class CreateTriggerRequest(BaseModel):
+    type: TriggerTypeEnum
+    title: str
+    description: str
+    actions: List[ActionModel]
+    expiresInMinutes: Optional[int] = 15
+
+class CreateVoteRequest(BaseModel):
+    triggerId: str
+    userId: str
+    choiceId: str
+    weight: Optional[int] = 1
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+def calculate_votes(trigger: TriggerDB) -> tuple[List[VoteModel], int]:
+    actions = json.loads(trigger.actions_json)
+    action_ids = [action["id"] for action in actions]
+    
+    vote_counts = {}
+    for action_id in action_ids:
+        vote_counts[action_id] = 0
+    
+    for vote in trigger.votes:
+        if vote.choice_id in vote_counts:
+            vote_counts[vote.choice_id] += vote.weight
+    
+    total_votes = sum(vote_counts.values())
+    
+    vote_models = []
+    for action_id, count in vote_counts.items():
+        percentage = int((count / total_votes * 100)) if total_votes > 0 else 0
+        vote_models.append(VoteModel(choiceId=action_id, count=count, percentage=percentage))
+    
+    return vote_models, total_votes
+
+def trigger_to_response(trigger: TriggerDB) -> TriggerResponse:
+    actions = json.loads(trigger.actions_json)
+    votes, total_votes = calculate_votes(trigger)
+    
+    return TriggerResponse(
+        id=trigger.id,
+        type=trigger.type.value,
+        title=trigger.title,
+        description=trigger.description,
+        status=trigger.status.value,
+        createdAt=trigger.created_at.isoformat(),
+        expiresAt=trigger.expires_at.isoformat(),
+        actions=[ActionModel(**action) for action in actions],
+        votes=votes,
+        totalVotes=total_votes
+    )
+
+@app.get("/api/triggers", response_model=List[TriggerResponse])
+def get_triggers():
+    db = next(get_db())
+    triggers = db.query(TriggerDB).all()
+    return [trigger_to_response(trigger) for trigger in triggers]
+
+@app.post("/api/webhook/trigger", response_model=TriggerResponse)
+def create_trigger(request: CreateTriggerRequest):
+    db = next(get_db())
+    
+    trigger_count = db.query(TriggerDB).count()
+    trigger_id = f"trig-{str(trigger_count + 1).zfill(3)}"
+    
+    expires_at = datetime.utcnow() + timedelta(minutes=request.expiresInMinutes)
+    
+    actions_json = json.dumps([action.model_dump() for action in request.actions])
+    
+    new_trigger = TriggerDB(
+        id=trigger_id,
+        type=request.type,
+        title=request.title,
+        description=request.description,
+        status=TriggerStatusEnum.ACTIVE,
+        expires_at=expires_at,
+        actions_json=actions_json
+    )
+    
+    db.add(new_trigger)
+    db.commit()
+    db.refresh(new_trigger)
+    
+    return trigger_to_response(new_trigger)
+
+@app.post("/api/webhook/vote")
+def create_vote(request: CreateVoteRequest):
+    db = next(get_db())
+    
+    trigger = db.query(TriggerDB).filter(TriggerDB.id == request.triggerId).first()
+    if not trigger:
+        raise HTTPException(status_code=404, detail="Trigger not found")
+    
+    if trigger.status != TriggerStatusEnum.ACTIVE:
+        raise HTTPException(status_code=400, detail="Trigger is not active")
+    
+    actions = json.loads(trigger.actions_json)
+    action_ids = [action["id"] for action in actions]
+    if request.choiceId not in action_ids:
+        raise HTTPException(status_code=400, detail="Invalid choice ID")
+    
+    existing_vote = db.query(VoteDB).filter(
+        VoteDB.trigger_id == request.triggerId,
+        VoteDB.user_id == request.userId
+    ).first()
+    
+    if existing_vote:
+        raise HTTPException(status_code=400, detail="User has already voted on this trigger")
+    
+    new_vote = VoteDB(
+        trigger_id=request.triggerId,
+        user_id=request.userId,
+        choice_id=request.choiceId,
+        weight=request.weight
+    )
+    
+    db.add(new_vote)
+    db.commit()
+    
+    return {"success": True, "message": "Vote recorded"}
+
+@app.get("/api/health")
+def health_check():
+    return {"status": "online", "service": "DeFi Trigger Bot API"}
 
 if __name__ == "__main__":
-    main()
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
