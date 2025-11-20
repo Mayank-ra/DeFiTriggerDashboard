@@ -5,9 +5,9 @@ from datetime import datetime, timedelta
 import json
 
 class DeFiLlamaAnalytics:
-    def __init__(self, db_session_factory, telegram_service=None):
+    def __init__(self, db_session_factory, telegram_bot=None):
         self.session_factory = db_session_factory
-        self.telegram_service = telegram_service
+        self.telegram_bot = telegram_bot
         self.api_url = "https://yields.llama.fi/pools"
         self.min_apy = 10.0
         self.min_tvl = 1_000_000
@@ -134,9 +134,24 @@ class DeFiLlamaAnalytics:
             if trigger_info:
                 created_triggers.append(trigger_info)
                 
-                if self.telegram_service and self.telegram_service.is_enabled():
+                if self.telegram_bot and self.telegram_bot.is_enabled():
                     try:
-                        await self.telegram_service.send_trigger_notification(trigger_info)
+                        from main import TriggerDB
+                        db = self.session_factory()
+                        trigger = db.query(TriggerDB).filter(TriggerDB.id == trigger_info['trigger_id']).first()
+                        if trigger:
+                            actions_list = json.loads(trigger.actions_json)
+                            await self.telegram_bot.send_trigger_notification(
+                                trigger_id=trigger_info['trigger_id'],
+                                trigger_type=trigger_info['description'],
+                                title=trigger_info['title'],
+                                description=trigger_info['description'],
+                                actions=actions_list,
+                                apy=trigger_info.get('apy'),
+                                tvl=pool.get('tvlUsd'),
+                                project=trigger_info.get('project')
+                            )
+                        db.close()
                     except Exception as e:
                         print(f"[Analytics] Error sending Telegram notification: {e}")
         
