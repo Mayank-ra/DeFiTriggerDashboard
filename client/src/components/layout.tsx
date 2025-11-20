@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, History, Activity, Zap, ShieldAlert, Network, LogOut, User } from "lucide-react";
+import { LayoutDashboard, History, Activity, Zap, ShieldAlert, Network, LogOut, User, Settings } from "lucide-react";
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth-context';
 import { Button } from '@/components/ui/button';
@@ -50,6 +50,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <nav className="flex-1 py-6 space-y-1">
           <NavItem href="/" icon={LayoutDashboard} label="Live Feed" />
           <NavItem href="/history" icon={History} label="History" />
+          <NavItem href="/manage" icon={Settings} label="Manage" />
           <NavItem href="/api" icon={Network} label="API Hub" />
         </nav>
 

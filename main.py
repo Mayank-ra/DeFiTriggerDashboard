@@ -70,6 +70,13 @@ class TriggerStatusEnum(str, enum.Enum):
     EXECUTED = "EXECUTED"
     EXPIRED = "EXPIRED"
 
+class RuleTypeEnum(str, enum.Enum):
+    YIELD = "YIELD"
+    RISK_TVL = "RISK_TVL"
+    LIQUIDATION = "LIQUIDATION"
+    PEG = "PEG"
+    HACK = "HACK"
+
 class UserDB(Base):
     __tablename__ = "users"
     
@@ -105,6 +112,17 @@ class VoteDB(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     
     trigger = relationship("TriggerDB", back_populates="votes")
+
+class TriggerRuleDB(Base):
+    __tablename__ = "trigger_rules"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String, nullable=False)
+    trigger_type = Column(SQLEnum(RuleTypeEnum), nullable=False)
+    parameters = Column(Text, nullable=False)
+    vote_options = Column(Text, nullable=False)
+    is_active = Column(Integer, default=1)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 Base.metadata.create_all(bind=engine)
 
@@ -260,6 +278,107 @@ def create_vote(request: CreateVoteRequest):
 @app.get("/api/health")
 def health_check():
     return {"status": "online", "service": "DeFi Trigger Bot API"}
+
+class YieldRuleParameters(BaseModel):
+    min_apy: float
+    chain: Optional[str] = None
+    token: Optional[str] = None
+    min_tvl: Optional[float] = 1000000
+
+class RiskTVLRuleParameters(BaseModel):
+    protocol_slug: str
+    max_tvl_drop_percent: float
+
+class LiquidationRuleParameters(BaseModel):
+    protocol: str
+    health_factor_threshold: float
+
+class PegRuleParameters(BaseModel):
+    token_address: str
+    threshold_price: float
+
+class CreateTriggerRuleRequest(BaseModel):
+    name: str
+    trigger_type: RuleTypeEnum
+    parameters: dict
+    vote_options: List[str]
+    is_active: Optional[bool] = True
+
+class TriggerRuleResponse(BaseModel):
+    id: int
+    name: str
+    trigger_type: str
+    parameters: dict
+    vote_options: List[str]
+    is_active: bool
+    created_at: str
+
+@app.get("/api/rules", response_model=List[TriggerRuleResponse])
+def get_trigger_rules():
+    db = next(get_db())
+    rules = db.query(TriggerRuleDB).all()
+    
+    return [
+        TriggerRuleResponse(
+            id=rule.id,
+            name=rule.name,
+            trigger_type=rule.trigger_type.value,
+            parameters=json.loads(rule.parameters),
+            vote_options=json.loads(rule.vote_options),
+            is_active=bool(rule.is_active),
+            created_at=rule.created_at.isoformat()
+        )
+        for rule in rules
+    ]
+
+@app.post("/api/rules", response_model=TriggerRuleResponse)
+def create_trigger_rule(request: CreateTriggerRuleRequest):
+    db = next(get_db())
+    
+    # Validate parameters based on trigger type
+    if request.trigger_type == RuleTypeEnum.YIELD:
+        YieldRuleParameters(**request.parameters)
+    elif request.trigger_type == RuleTypeEnum.RISK_TVL:
+        RiskTVLRuleParameters(**request.parameters)
+    elif request.trigger_type == RuleTypeEnum.LIQUIDATION:
+        LiquidationRuleParameters(**request.parameters)
+    elif request.trigger_type == RuleTypeEnum.PEG:
+        PegRuleParameters(**request.parameters)
+    
+    new_rule = TriggerRuleDB(
+        name=request.name,
+        trigger_type=request.trigger_type,
+        parameters=json.dumps(request.parameters),
+        vote_options=json.dumps(request.vote_options),
+        is_active=1 if request.is_active else 0
+    )
+    
+    db.add(new_rule)
+    db.commit()
+    db.refresh(new_rule)
+    
+    return TriggerRuleResponse(
+        id=new_rule.id,
+        name=new_rule.name,
+        trigger_type=new_rule.trigger_type.value,
+        parameters=json.loads(new_rule.parameters),
+        vote_options=json.loads(new_rule.vote_options),
+        is_active=bool(new_rule.is_active),
+        created_at=new_rule.created_at.isoformat()
+    )
+
+@app.delete("/api/rules/{rule_id}")
+def delete_trigger_rule(rule_id: int):
+    db = next(get_db())
+    
+    rule = db.query(TriggerRuleDB).filter(TriggerRuleDB.id == rule_id).first()
+    if not rule:
+        raise HTTPException(status_code=404, detail="Rule not found")
+    
+    db.delete(rule)
+    db.commit()
+    
+    return {"success": True, "message": "Rule deleted successfully"}
 
 class RegisterTelegramUserRequest(BaseModel):
     telegram_user_id: str
