@@ -1,31 +1,52 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertTriangle, TrendingUp, Activity, Clock, ThumbsUp, Check } from 'lucide-react';
+import { AlertTriangle, TrendingUp, Activity, Clock } from 'lucide-react';
 import { Trigger, TriggerType, Vote, Action } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 import { formatDistanceToNow } from 'date-fns';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 interface TriggerCardProps {
   trigger: Trigger;
 }
 
+async function submitVote(triggerId: string, choiceId: string) {
+  const response = await fetch('/api/webhook/vote', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      triggerId,
+      userId: `web-user-${Date.now()}`,
+      choiceId,
+      weight: 1
+    })
+  });
+  
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.detail || 'Failed to submit vote');
+  }
+  
+  return response.json();
+}
+
 export function TriggerCard({ trigger }: TriggerCardProps) {
   const [voted, setVoted] = useState<string | null>(null);
-  const [votes, setVotes] = useState<Vote[]>(trigger.votes);
-  const [totalVotes, setTotalVotes] = useState(trigger.totalVotes);
+  const queryClient = useQueryClient();
+
+  const voteMutation = useMutation({
+    mutationFn: ({ triggerId, choiceId }: { triggerId: string, choiceId: string }) =>
+      submitVote(triggerId, choiceId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['triggers'] });
+    },
+  });
 
   const handleVote = (actionId: string) => {
-    if (voted) return;
+    if (voted || voteMutation.isPending) return;
     
     setVoted(actionId);
-    setTotalVotes(prev => prev + 1);
-    setVotes(prev => prev.map(v => {
-      if (v.choiceId === actionId) {
-        return { ...v, count: v.count + 1, percentage: Math.round(((v.count + 1) / (totalVotes + 1)) * 100) };
-      } else {
-        return { ...v, percentage: Math.round((v.count / (totalVotes + 1)) * 100) };
-      }
-    }));
+    voteMutation.mutate({ triggerId: trigger.id, choiceId: actionId });
   };
 
   const getTypeStyles = (type: TriggerType) => {
@@ -78,7 +99,6 @@ export function TriggerCard({ trigger }: TriggerCardProps) {
       )}
       data-testid={`trigger-card-${trigger.id}`}
     >
-      {/* Header */}
       <div className="flex justify-between items-start mb-4">
         <div className={cn(
           "inline-flex items-center gap-2 px-3 py-1 border uppercase text-xs font-bold tracking-wider",
@@ -94,7 +114,6 @@ export function TriggerCard({ trigger }: TriggerCardProps) {
         </div>
       </div>
 
-      {/* Content */}
       <h3 className="text-xl font-bold text-foreground mb-2 font-sans tracking-wide group-hover:text-white transition-colors">
         {trigger.title}
       </h3>
@@ -102,28 +121,27 @@ export function TriggerCard({ trigger }: TriggerCardProps) {
         {trigger.description}
       </p>
 
-      {/* Voting Section */}
       <div className="space-y-4">
         <div className="flex justify-between text-xs uppercase tracking-widest text-muted-foreground mb-2">
           <span>Governance Vote</span>
-          <span>{totalVotes.toLocaleString()} Votes Cast</span>
+          <span>{trigger.totalVotes.toLocaleString()} Votes Cast</span>
         </div>
 
         {trigger.actions.map((action: Action) => {
-          const voteData = votes.find(v => v.choiceId === action.id) || { percentage: 0, count: 0 };
+          const voteData = trigger.votes.find(v => v.choiceId === action.id) || { percentage: 0, count: 0 };
           const isSelected = voted === action.id;
           
           return (
             <div key={action.id} className="relative">
               <button
                 onClick={() => handleVote(action.id)}
-                disabled={!!voted}
+                disabled={!!voted || voteMutation.isPending}
                 className={cn(
                   "w-full text-left p-3 border relative z-10 transition-all group/btn flex justify-between items-center",
                   isSelected 
                     ? "border-primary bg-primary/10" 
                     : "border-border hover:border-primary/50 hover:bg-white/5",
-                  !!voted && !isSelected && "opacity-50"
+                  (voted || voteMutation.isPending) && !isSelected && "opacity-50"
                 )}
                 data-testid={`btn-vote-${action.id}`}
               >
@@ -134,34 +152,27 @@ export function TriggerCard({ trigger }: TriggerCardProps) {
                   {action.description}
                 </span>
                 
-                {voted && (
-                  <span className="text-xs font-bold font-mono">
-                    {voteData.percentage}%
-                  </span>
-                )}
+                <span className="text-xs font-bold font-mono">
+                  {voteData.percentage}%
+                </span>
 
-                {/* Hover Effect Corner */}
                 <span className="absolute top-0 right-0 w-2 h-2 border-t border-r border-transparent group-hover/btn:border-primary transition-all" />
                 <span className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-transparent group-hover/btn:border-primary transition-all" />
               </button>
 
-              {/* Progress Bar Background (Only shown after voting) */}
-              {voted && (
-                <motion.div 
-                  initial={{ width: 0 }}
-                  animate={{ width: `${voteData.percentage}%` }}
-                  className={cn(
-                    "absolute top-0 left-0 h-full opacity-10 pointer-events-none z-0 transition-all",
-                    trigger.type === 'RISK' ? 'bg-destructive' : 'bg-primary'
-                  )}
-                />
-              )}
+              <motion.div 
+                initial={{ width: `${voteData.percentage}%` }}
+                animate={{ width: `${voteData.percentage}%` }}
+                className={cn(
+                  "absolute top-0 left-0 h-full opacity-10 pointer-events-none z-0 transition-all",
+                  trigger.type === 'RISK' ? 'bg-destructive' : 'bg-primary'
+                )}
+              />
             </div>
           );
         })}
       </div>
 
-      {/* Decoration Lines */}
       <div className="absolute bottom-0 right-0 p-4 opacity-20 pointer-events-none">
         <div className="flex gap-1">
           <div className="w-1 h-1 bg-foreground rounded-full" />
