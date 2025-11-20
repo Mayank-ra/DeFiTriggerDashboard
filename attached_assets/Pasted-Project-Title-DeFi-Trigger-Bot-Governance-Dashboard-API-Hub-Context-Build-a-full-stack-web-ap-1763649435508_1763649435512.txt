@@ -1,0 +1,47 @@
+Project Title: DeFi Trigger Bot – Governance Dashboard & API Hub
+
+Context: Build a full-stack web application that serves as the central dashboard and API backend for a "DeFi Trigger Bot." This system ingests DeFi analytics alerts (Liquidation risks, Yield arbitrage), displays them for community voting, and tracks execution.
+
+Tech Stack:
+
+Frontend: React (Vite), Tailwind CSS, Lucide React (icons), Recharts (for vote visualization), Shadcn/UI (components).
+
+Backend: Python (FastAPI) or Node.js (Express) - [Choose your preference].
+
+Database: SQLite (for MVP simplicity) or PostgreSQL.
+
+Core Requirements:
+
+Database Schema (Relational):
+
+Triggers: ID, Type (Risk/Opp/Health), Description, Status (Active/Executed/Expired), CreatedAt.
+
+Actions: ID, TriggerID, Description (e.g., "Swap ETH"), ActionType.
+
+Votes: ID, TriggerID, UserID, Choice (ActionID), Weight (Default 1).
+
+API Architecture (Must handle external integrations):
+
+POST /api/webhook/trigger: Endpoint for the AI Engine to push new alerts into the DB.
+
+POST /api/webhook/vote: Endpoint for the external Telegram Bot to push user votes.
+
+GET /api/active-triggers: For the frontend to fetch live data.
+
+Frontend Interface (The Dashboard):
+
+Live Feed: A card-based feed showing active Triggers. Each card must display the Alert Message, the countdown timer (e.g., "Ends in 5 mins"), and the current vote distribution (Progress bars for Option A vs Option B).
+
+History Tab: A table view of past triggers and the winning action executed.
+
+Vote Simulation: A button on the frontend to manually cast a vote (to simulate the web-based voting integration).
+
+UI/UX Design:
+
+Dark mode default (Cyberpunk/DeFi aesthetic).
+
+Green/Red color coding for "Yield Opportunities" vs "Risk Alerts."
+
+Responsive design (mobile-friendly).
+
+Instruction: Scaffold the complete project structure. Set up the database models, create the API routes to handle the webhooks, and build the React frontend to visualize the live voting state in real-time. Mock 3 sample triggers (Liquidation Warning, Yield Arb, Protocol Vote) in the database upon initialization so the dashboard is not empty.
