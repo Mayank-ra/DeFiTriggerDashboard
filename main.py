@@ -6,10 +6,38 @@ from datetime import datetime, timedelta
 from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, ForeignKey, Enum as SQLEnum
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session, relationship
+from contextlib import asynccontextmanager
 import enum
 import json
+import asyncio
+import os
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    from server.analytics import DeFiLlamaAnalytics
+    from server.telegram_service import TelegramNotificationService
+    
+    telegram_service = TelegramNotificationService(SessionLocal)
+    analytics = DeFiLlamaAnalytics(SessionLocal, telegram_service=telegram_service)
+    
+    scanner_task = asyncio.create_task(analytics.start_background_scanner(interval_minutes=60))
+    
+    if telegram_service.is_enabled():
+        print("[Startup] Telegram bot token found - notifications enabled")
+    else:
+        print("[Startup] No Telegram bot token - notifications disabled")
+    
+    app.state.telegram_service = telegram_service
+    
+    yield
+    
+    scanner_task.cancel()
+    try:
+        await scanner_task
+    except asyncio.CancelledError:
+        print("[Shutdown] Background scanner stopped")
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -34,6 +62,15 @@ class TriggerStatusEnum(str, enum.Enum):
     EXECUTED = "EXECUTED"
     EXPIRED = "EXPIRED"
 
+class UserDB(Base):
+    __tablename__ = "users"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    telegram_user_id = Column(String, unique=True, nullable=False)
+    telegram_chat_id = Column(String, nullable=False)
+    telegram_username = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
 class TriggerDB(Base):
     __tablename__ = "triggers"
     
@@ -45,6 +82,7 @@ class TriggerDB(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     expires_at = Column(DateTime, nullable=False)
     actions_json = Column(Text, nullable=False)
+    pool_id = Column(String, nullable=True, index=True)
     
     votes = relationship("VoteDB", back_populates="trigger", cascade="all, delete-orphan")
 
@@ -214,6 +252,21 @@ def create_vote(request: CreateVoteRequest):
 @app.get("/api/health")
 def health_check():
     return {"status": "online", "service": "DeFi Trigger Bot API"}
+
+class RegisterTelegramUserRequest(BaseModel):
+    telegram_user_id: str
+    telegram_chat_id: str
+    telegram_username: Optional[str] = None
+
+@app.post("/api/telegram/register")
+async def register_telegram_user(request: RegisterTelegramUserRequest):
+    telegram_service = app.state.telegram_service
+    result = await telegram_service.register_user(
+        telegram_user_id=request.telegram_user_id,
+        telegram_chat_id=request.telegram_chat_id,
+        telegram_username=request.telegram_username
+    )
+    return result
 
 if __name__ == "__main__":
     import uvicorn
