@@ -192,6 +192,40 @@ Votes are aggregated in real-time and visible on the web dashboard.
         finally:
             db.close()
     
+    async def send_message(self, message: str):
+        """Send a simple text message to all registered users"""
+        if not self.is_enabled() or not hasattr(self, 'application'):
+            print("[Telegram Bot] Bot not enabled or not started yet")
+            return
+        
+        from main import UserDB
+        db = self.session_factory()
+        
+        try:
+            users = db.query(UserDB).all()
+            if not users:
+                print("[Telegram Bot] No registered users to notify")
+                return
+            
+            sent_count = 0
+            for user in users:
+                try:
+                    await self.application.bot.send_message(
+                        chat_id=user.telegram_chat_id,
+                        text=message,
+                        parse_mode='Markdown'
+                    )
+                    sent_count += 1
+                except Exception as e:
+                    print(f"[Telegram Bot] Failed to send to user {user.telegram_user_id}: {e}")
+            
+            print(f"[Telegram Bot] Sent message to {sent_count}/{len(users)} users")
+            
+        except Exception as e:
+            print(f"[Telegram Bot] Error sending message: {e}")
+        finally:
+            db.close()
+    
     async def start_bot(self):
         """Initialize and start the Telegram bot"""
         if not self.is_enabled():
