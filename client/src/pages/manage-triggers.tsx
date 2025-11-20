@@ -1,0 +1,313 @@
+import { Layout } from '@/components/layout';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Plus, Trash2, Settings } from 'lucide-react';
+import { toast } from 'sonner';
+
+interface TriggerRule {
+  id: number;
+  name: string;
+  trigger_type: string;
+  parameters: any;
+  vote_options: string[];
+  is_active: boolean;
+  created_at: string;
+}
+
+async function fetchRules(): Promise<TriggerRule[]> {
+  const response = await fetch('/api/rules');
+  if (!response.ok) throw new Error('Failed to fetch rules');
+  return response.json();
+}
+
+async function createRule(rule: any): Promise<TriggerRule> {
+  const response = await fetch('/api/rules', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(rule),
+  });
+  if (!response.ok) throw new Error('Failed to create rule');
+  return response.json();
+}
+
+async function deleteRule(id: number): Promise<void> {
+  const response = await fetch(`/api/rules/${id}`, { method: 'DELETE' });
+  if (!response.ok) throw new Error('Failed to delete rule');
+}
+
+export default function ManageTriggers() {
+  const queryClient = useQueryClient();
+  const { data: rules = [], isLoading } = useQuery({
+    queryKey: ['rules'],
+    queryFn: fetchRules,
+  });
+
+  const [ruleType, setRuleType] = useState<string>('YIELD');
+  const [ruleName, setRuleName] = useState('');
+  const [minApy, setMinApy] = useState('10');
+  const [chain, setChain] = useState('');
+  const [token, setToken] = useState('');
+  const [minTvl, setMinTvl] = useState('1000000');
+  const [voteOptionA, setVoteOptionA] = useState('Farm It');
+  const [voteOptionB, setVoteOptionB] = useState('Ignore');
+
+  const createMutation = useMutation({
+    mutationFn: createRule,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rules'] });
+      toast.success('Trigger rule created successfully!');
+      // Reset form
+      setRuleName('');
+      setMinApy('10');
+      setChain('');
+      setToken('');
+      setVoteOptionA('Farm It');
+      setVoteOptionB('Ignore');
+    },
+    onError: () => {
+      toast.error('Failed to create trigger rule');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteRule,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rules'] });
+      toast.success('Trigger rule deleted');
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    let parameters: any = {};
+    
+    if (ruleType === 'YIELD') {
+      parameters = {
+        min_apy: parseFloat(minApy),
+        min_tvl: parseFloat(minTvl),
+        chain: chain || null,
+        token: token || null,
+      };
+    }
+
+    createMutation.mutate({
+      name: ruleName,
+      trigger_type: ruleType,
+      parameters,
+      vote_options: [voteOptionA, voteOptionB],
+      is_active: true,
+    });
+  };
+
+  return (
+    <Layout>
+      <div className="space-y-8">
+        <div className="flex items-end justify-between border-b border-border pb-4">
+          <div>
+            <h2 className="text-3xl font-bold text-white tracking-wider mb-1">MANAGE TRIGGERS</h2>
+            <p className="text-muted-foreground font-mono text-sm">
+              Configure custom trigger rules for the analytics engine
+            </p>
+          </div>
+          <Settings className="w-6 h-6 text-primary" />
+        </div>
+
+        {/* Rule Builder Form */}
+        <Card className="bg-card border-primary/30">
+          <CardHeader>
+            <CardTitle className="text-primary font-mono">CREATE NEW RULE</CardTitle>
+            <CardDescription>Define a custom trigger rule with parameters and voting options</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label htmlFor="ruleName" className="text-xs font-mono uppercase">Rule Name</Label>
+                  <Input
+                    id="ruleName"
+                    value={ruleName}
+                    onChange={(e) => setRuleName(e.target.value)}
+                    placeholder="e.g., Safe Stablecoin Farm"
+                    required
+                    data-testid="input-rule-name"
+                    className="font-mono"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="ruleType" className="text-xs font-mono uppercase">Trigger Type</Label>
+                  <Select value={ruleType} onValueChange={setRuleType}>
+                    <SelectTrigger data-testid="select-trigger-type">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="YIELD">🟢 Yield Opportunity</SelectItem>
+                      <SelectItem value="RISK_TVL">🔴 TVL Risk</SelectItem>
+                      <SelectItem value="LIQUIDATION">⚠️ Liquidation Alert</SelectItem>
+                      <SelectItem value="PEG">💱 Peg Deviation</SelectItem>
+                      <SelectItem value="HACK">🚨 Hack Detection</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {ruleType === 'YIELD' && (
+                <div className="border border-primary/20 p-4 space-y-4 bg-primary/5">
+                  <h4 className="text-sm font-mono text-primary uppercase">Yield Parameters</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="minApy" className="text-xs font-mono">Min APY (%)</Label>
+                      <Input
+                        id="minApy"
+                        type="number"
+                        step="0.1"
+                        value={minApy}
+                        onChange={(e) => setMinApy(e.target.value)}
+                        data-testid="input-min-apy"
+                        className="font-mono"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="minTvl" className="text-xs font-mono">Min TVL ($)</Label>
+                      <Input
+                        id="minTvl"
+                        type="number"
+                        value={minTvl}
+                        onChange={(e) => setMinTvl(e.target.value)}
+                        data-testid="input-min-tvl"
+                        className="font-mono"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="chain" className="text-xs font-mono">Chain (Optional)</Label>
+                      <Input
+                        id="chain"
+                        value={chain}
+                        onChange={(e) => setChain(e.target.value)}
+                        placeholder="e.g., Arbitrum, Optimism"
+                        data-testid="input-chain"
+                        className="font-mono"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="token" className="text-xs font-mono">Token (Optional)</Label>
+                      <Input
+                        id="token"
+                        value={token}
+                        onChange={(e) => setToken(e.target.value)}
+                        placeholder="e.g., USDC, ETH"
+                        data-testid="input-token"
+                        className="font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="border border-border p-4 space-y-4">
+                <h4 className="text-sm font-mono text-foreground uppercase">Voting Options</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="voteA" className="text-xs font-mono">Option A</Label>
+                    <Input
+                      id="voteA"
+                      value={voteOptionA}
+                      onChange={(e) => setVoteOptionA(e.target.value)}
+                      data-testid="input-vote-option-a"
+                      className="font-mono"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="voteB" className="text-xs font-mono">Option B</Label>
+                    <Input
+                      id="voteB"
+                      value={voteOptionB}
+                      onChange={(e) => setVoteOptionB(e.target.value)}
+                      data-testid="input-vote-option-b"
+                      className="font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <Button
+                type="submit"
+                disabled={createMutation.isPending || !ruleName}
+                className="w-full bg-primary text-black hover:bg-primary/90 font-bold"
+                data-testid="button-create-rule"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                {createMutation.isPending ? 'Creating...' : 'Create Trigger Rule'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        {/* Active Rules List */}
+        <div>
+          <h3 className="text-xl font-bold text-white mb-4 font-mono uppercase tracking-wider">Active Rules ({rules.length})</h3>
+          {isLoading ? (
+            <p className="text-muted-foreground font-mono">Loading rules...</p>
+          ) : rules.length === 0 ? (
+            <Card className="bg-card/50 border-dashed">
+              <CardContent className="py-12 text-center text-muted-foreground">
+                <Settings className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                <p className="font-mono">No trigger rules configured yet</p>
+                <p className="text-sm mt-1">Create your first rule above to start automating triggers</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {rules.map((rule) => (
+                <Card key={rule.id} className="bg-card border-border" data-testid={`rule-card-${rule.id}`}>
+                  <CardHeader>
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <CardTitle className="text-lg font-mono text-primary">{rule.name}</CardTitle>
+                        <CardDescription className="mt-1 font-mono text-xs">
+                          {rule.trigger_type.replace('_', ' ')}
+                        </CardDescription>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => deleteMutation.mutate(rule.id)}
+                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                        data-testid={`button-delete-${rule.id}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="bg-muted/30 p-3 font-mono text-xs space-y-1">
+                      {Object.entries(rule.parameters).map(([key, value]) => (
+                        <div key={key} className="flex justify-between">
+                          <span className="text-muted-foreground">{key}:</span>
+                          <span className="text-foreground">{String(value)}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      {rule.vote_options.map((option, idx) => (
+                        <div key={idx} className="flex-1 border border-primary/30 px-2 py-1 text-center text-xs font-mono text-primary">
+                          {option}
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </Layout>
+  );
+}

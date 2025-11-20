@@ -136,8 +136,16 @@ Preferred communication style: Simple, everyday language.
 
 **Recent Changes (Nov 20, 2025):**
 - ✅ Integrated DeFi Llama Analytics Engine with hourly background scanning
-- ✅ Added Telegram notification service for high-yield alerts
+- ✅ Added Telegram Bot with /start, /triggers, /help commands and inline voting keyboards
+- ✅ Fixed critical Telegram voting bug (now uses query.answer to preserve inline keyboard for all voters)
 - ✅ Implemented database-based pool deduplication using pool_id column
 - ✅ Added User table to support Telegram user registration
-- ✅ Background scanner successfully tested: 17,661 pools fetched, 632 opportunities found
-- ⏳ Telegram notifications disabled until user provides TELEGRAM_BOT_TOKEN in Replit Secrets
+- ✅ Created login/signup page with wallet authentication UI (mock implementation)
+- ✅ Added Connect Wallet button to sidebar navigation
+- ✅ **Dynamic Trigger Management System**:
+  - New TriggerRules table with rule configuration (name, type, parameters, vote_options, is_active)
+  - CRUD API endpoints: GET/POST /api/rules, DELETE /api/rules/{id}
+  - ManageTriggers page at /manage with rule builder form
+  - Support for YIELD, RISK_TVL, LIQUIDATION, PEG, HACK trigger types
+  - Pydantic validation for rule parameters based on type
+  - Users can now create custom trigger rules via UI instead of hardcoded logic
