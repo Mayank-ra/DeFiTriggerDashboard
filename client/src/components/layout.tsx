@@ -1,9 +1,12 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, History, Activity, Zap, ShieldAlert, Network } from "lucide-react";
+import { LayoutDashboard, History, Activity, Zap, ShieldAlert, Network, LogOut, User } from "lucide-react";
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth-context';
+import { Button } from '@/components/ui/button';
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
+  const { status, user, walletAddress, logout, login } = useAuth();
 
   const NavItem = ({ href, icon: Icon, label }: { href: string, icon: any, label: string }) => {
     const isActive = location === href;
@@ -50,7 +53,40 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <NavItem href="/api" icon={Network} label="API Hub" />
         </nav>
 
-        <div className="p-6 border-t border-border">
+        <div className="p-6 border-t border-border space-y-4">
+          {status === 'logged-in' && user ? (
+            <div className="space-y-3">
+              <div className="bg-primary/10 border border-primary/30 p-4 backdrop-blur-sm">
+                <div className="flex items-center gap-2 mb-2">
+                  <User className="w-4 h-4 text-primary" />
+                  <h4 className="text-xs font-sans uppercase text-primary tracking-widest">Connected</h4>
+                </div>
+                <div className="text-xs font-mono text-white break-all">
+                  {walletAddress ? `${walletAddress.slice(0, 6)}...${walletAddress.slice(-4)}` : user.email || 'User'}
+                </div>
+              </div>
+              <Button 
+                onClick={logout}
+                variant="outline" 
+                size="sm" 
+                className="w-full border-destructive/50 text-destructive hover:bg-destructive/10"
+                data-testid="button-disconnect"
+              >
+                <LogOut className="w-4 h-4 mr-2" />
+                Disconnect
+              </Button>
+            </div>
+          ) : (
+            <Button 
+              onClick={() => setLocation('/login')}
+              className="w-full bg-primary hover:bg-primary/90 text-black font-bold"
+              data-testid="button-connect"
+            >
+              <User className="w-4 h-4 mr-2" />
+              Connect Wallet
+            </Button>
+          )}
+          
           <div className="bg-muted/30 border border-border p-4 backdrop-blur-sm">
             <h4 className="text-xs font-sans uppercase text-muted-foreground mb-2 tracking-widest">Network Status</h4>
             <div className="space-y-2">
