@@ -28,17 +28,30 @@ async function fetchRules(): Promise<TriggerRule[]> {
 }
 
 async function createRule(rule: any): Promise<TriggerRule> {
-  const response = await fetch(`${API_BASE}/api/rules`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(rule),
-  });
-  if (!response.ok) {
-    const errorData = await response.json();
-    console.error('Rule creation failed:', errorData);
-    throw new Error(errorData.detail?.[0]?.msg || errorData.detail || 'Failed to create rule');
+  try {
+    console.log('Creating rule with API_BASE:', API_BASE);
+    console.log('Full URL:', `${API_BASE}/api/rules`);
+    console.log('Rule data:', JSON.stringify(rule, null, 2));
+    
+    const response = await fetch(`${API_BASE}/api/rules`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rule),
+    });
+    
+    console.log('Response status:', response.status);
+    console.log('Response ok:', response.ok);
+    
+    if (!response.ok) {
+      const errorData = await response.json();
+      console.error('Rule creation failed:', errorData);
+      throw new Error(errorData.detail?.[0]?.msg || errorData.detail || 'Failed to create rule');
+    }
+    return response.json();
+  } catch (error) {
+    console.error('Network or fetch error:', error);
+    throw error;
   }
-  return response.json();
 }
 
 async function deleteRule(id: number): Promise<void> {
