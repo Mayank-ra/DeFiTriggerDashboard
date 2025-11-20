@@ -56,8 +56,12 @@ export default function HistoryPage() {
               </thead>
               <tbody className="divide-y divide-border/50">
                 {allTriggers.map((trigger) => {
-                  const winningVote = trigger.votes.reduce((prev, current) => (prev.count > current.count) ? prev : current, trigger.votes[0]);
-                  const winningAction = trigger.actions.find(a => a.id === winningVote?.choiceId);
+                  const winningVote = trigger.votes && trigger.votes.length > 0 
+                    ? trigger.votes.reduce((prev, current) => (prev.count > current.count) ? prev : current, trigger.votes[0])
+                    : null;
+                  const winningAction = winningVote 
+                    ? trigger.actions.find(a => a.id === winningVote.choiceId)
+                    : null;
 
                   return (
                     <tr key={trigger.id} className="group hover:bg-white/5 transition-colors font-mono text-sm">
@@ -78,17 +82,22 @@ export default function HistoryPage() {
                       </td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          {trigger.status === 'EXECUTED' ? (
+                          {trigger.status === 'COMPLETED' || trigger.status === 'EXECUTED' ? (
                             <CheckCircle className="w-4 h-4 text-primary" />
-                          ) : trigger.status === 'EXPIRED' ? (
+                          ) : trigger.status === 'EXPIRED' || trigger.status === 'FAILED' ? (
                             <XCircle className="w-4 h-4 text-muted-foreground" />
                           ) : (
                             <Clock className="w-4 h-4 text-accent animate-pulse" />
                           )}
                           <span className={cn(
-                            trigger.status === 'ACTIVE' ? "text-accent" : "text-foreground"
+                            (trigger.status === 'PENDING' || trigger.status === 'VOTING' || trigger.status === 'EXECUTING') ? "text-accent" : "text-foreground"
                           )}>
-                            {trigger.status === 'ACTIVE' ? 'Pending...' : winningAction?.description || 'N/A'}
+                            {trigger.status === 'PENDING' ? 'Pending...' : 
+                             trigger.status === 'VOTING' ? 'Voting...' :
+                             trigger.status === 'EXECUTING' ? 'Executing...' :
+                             trigger.status === 'EXPIRED' ? 'Expired (No votes)' :
+                             trigger.status === 'FAILED' ? 'Failed' :
+                             winningAction?.description || 'N/A'}
                           </span>
                         </div>
                       </td>
