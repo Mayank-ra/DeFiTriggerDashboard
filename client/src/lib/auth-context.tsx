@@ -11,8 +11,14 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function CrossmintAuthWrapper({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<any>(null);
-  const [status, setStatus] = useState<'logged-out' | 'logged-in' | 'loading'>('logged-out');
+  const [user, setUser] = useState<any>(() => {
+    const stored = localStorage.getItem('auth_user');
+    return stored ? JSON.parse(stored) : null;
+  });
+  const [status, setStatus] = useState<'logged-out' | 'logged-in' | 'loading'>(() => {
+    const stored = localStorage.getItem('auth_user');
+    return stored ? 'logged-in' : 'logged-out';
+  });
 
   const login = useCallback(async () => {
     setStatus('loading');

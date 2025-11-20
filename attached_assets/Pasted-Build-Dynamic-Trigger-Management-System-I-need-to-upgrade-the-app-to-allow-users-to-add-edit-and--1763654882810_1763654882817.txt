@@ -1,0 +1,51 @@
+Build Dynamic Trigger Management System
+
+I need to upgrade the app to allow users to add, edit, and delete Trigger Rules via the UI. The backend analytics engine must use these database rules instead of hardcoded logic.
+
+1. Database Schema Upgrade (SQLite) Create a new table TriggerRules with these fields:
+
+id: Integer, Primary Key.
+
+name: String (e.g., "Safe Stablecoin Farm").
+
+trigger_type: String (Enum: "YIELD", "RISK_TVL", "LIQUIDATION", "PEG", "HACK").
+
+parameters: JSON Column. Stores the specific settings (e.g., {"min_apy": 12, "chain": "Arbitrum", "token": "USDC"}).
+
+vote_options: JSON Column. Stores the buttons to show users (e.g., ["Farm It", "Ignore"]).
+
+is_active: Boolean (Default True).
+
+2. Backend API (FastAPI) Create CRUD endpoints in main.py:
+
+GET /api/rules: List all configured rules.
+
+POST /api/rules: Create a new rule. Validate parameters based on trigger_type.
+
+DELETE /api/rules/{id}: Remove a rule.
+
+3. Frontend Dashboard (React + Shadcn UI) Create a new page client/src/pages/ManageTriggers.tsx:
+
+Rule Builder Form:
+
+Select Type: Dropdown (Yield, Risk, etc.).
+
+Dynamic Inputs: If "Yield" is selected, show inputs for "Min APY" and "Chain". If "Peg" is selected, show inputs for "Token Address" and "Threshold Price".
+
+Voting Config: Two text inputs to define the Vote Button labels (Option A / Option B).
+
+Active Rules List: A card list showing current rules with a "Delete" button.
+
+4. Update Analytics Engine (analytics.py) Refactor the background loop to be dynamic:
+
+Fetch all active TriggerRules from the DB.
+
+Loop through them.
+
+If rule.type == "YIELD", call the DeFi Llama Yields endpoint using rule.parameters['min_apy'] and rule.parameters['chain'].
+
+If rule.type == "RISK_TVL", call the Protocol endpoint using rule.parameters['protocol_slug'].
+
+Crucial: When a trigger fires, use the rule.vote_options from the DB to populate the Telegram Poll buttons.
+
+Technical Note: Use pydantic models to validate the JSON parameters for each trigger type to ensure the engine doesn't crash on bad data.
