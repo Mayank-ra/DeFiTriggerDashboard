@@ -19,14 +19,16 @@ interface TriggerRule {
   created_at: string;
 }
 
+const API_BASE = window.location.hostname === 'localhost' ? 'http://localhost:8000' : '';
+
 async function fetchRules(): Promise<TriggerRule[]> {
-  const response = await fetch('/api/rules');
+  const response = await fetch(`${API_BASE}/api/rules`);
   if (!response.ok) throw new Error('Failed to fetch rules');
   return response.json();
 }
 
 async function createRule(rule: any): Promise<TriggerRule> {
-  const response = await fetch('/api/rules', {
+  const response = await fetch(`${API_BASE}/api/rules`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(rule),
@@ -40,7 +42,7 @@ async function createRule(rule: any): Promise<TriggerRule> {
 }
 
 async function deleteRule(id: number): Promise<void> {
-  const response = await fetch(`/api/rules/${id}`, { method: 'DELETE' });
+  const response = await fetch(`${API_BASE}/api/rules/${id}`, { method: 'DELETE' });
   if (!response.ok) throw new Error('Failed to delete rule');
 }
 
