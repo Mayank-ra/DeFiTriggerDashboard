@@ -49,10 +49,21 @@ export default function ManageTriggers() {
 
   const [ruleType, setRuleType] = useState<string>('YIELD');
   const [ruleName, setRuleName] = useState('');
+  
   const [minApy, setMinApy] = useState('10');
   const [chain, setChain] = useState('');
   const [token, setToken] = useState('');
   const [minTvl, setMinTvl] = useState('1000000');
+  
+  const [protocolSlug, setProtocolSlug] = useState('');
+  const [maxTvlDrop, setMaxTvlDrop] = useState('20');
+  
+  const [protocol, setProtocol] = useState('');
+  const [healthFactorThreshold, setHealthFactorThreshold] = useState('1.2');
+  
+  const [tokenAddress, setTokenAddress] = useState('');
+  const [thresholdPrice, setThresholdPrice] = useState('1.0');
+  
   const [voteOptionA, setVoteOptionA] = useState('Farm It');
   const [voteOptionB, setVoteOptionB] = useState('Ignore');
 
@@ -94,6 +105,23 @@ export default function ManageTriggers() {
         chain: chain || null,
         token: token || null,
       };
+    } else if (ruleType === 'RISK_TVL') {
+      parameters = {
+        protocol_slug: protocolSlug,
+        max_tvl_drop_percent: parseFloat(maxTvlDrop),
+      };
+    } else if (ruleType === 'LIQUIDATION') {
+      parameters = {
+        protocol: protocol,
+        health_factor_threshold: parseFloat(healthFactorThreshold),
+      };
+    } else if (ruleType === 'PEG') {
+      parameters = {
+        token_address: tokenAddress,
+        threshold_price: parseFloat(thresholdPrice),
+      };
+    } else if (ruleType === 'HACK') {
+      parameters = {};
     }
 
     createMutation.mutate({
@@ -169,6 +197,7 @@ export default function ManageTriggers() {
                         step="0.1"
                         value={minApy}
                         onChange={(e) => setMinApy(e.target.value)}
+                        required
                         data-testid="input-min-apy"
                         className="font-mono"
                       />
@@ -207,6 +236,114 @@ export default function ManageTriggers() {
                       />
                     </div>
                   </div>
+                </div>
+              )}
+
+              {ruleType === 'RISK_TVL' && (
+                <div className="border border-destructive/20 p-4 space-y-4 bg-destructive/5">
+                  <h4 className="text-sm font-mono text-destructive uppercase">TVL Risk Parameters</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="protocolSlug" className="text-xs font-mono">Protocol Slug</Label>
+                      <Input
+                        id="protocolSlug"
+                        value={protocolSlug}
+                        onChange={(e) => setProtocolSlug(e.target.value)}
+                        placeholder="e.g., aave-v3"
+                        required
+                        data-testid="input-protocol-slug"
+                        className="font-mono"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="maxTvlDrop" className="text-xs font-mono">Max TVL Drop (%)</Label>
+                      <Input
+                        id="maxTvlDrop"
+                        type="number"
+                        step="0.1"
+                        value={maxTvlDrop}
+                        onChange={(e) => setMaxTvlDrop(e.target.value)}
+                        required
+                        data-testid="input-max-tvl-drop"
+                        className="font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {ruleType === 'LIQUIDATION' && (
+                <div className="border border-yellow-500/20 p-4 space-y-4 bg-yellow-500/5">
+                  <h4 className="text-sm font-mono text-yellow-500 uppercase">Liquidation Parameters</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="protocol" className="text-xs font-mono">Protocol</Label>
+                      <Input
+                        id="protocol"
+                        value={protocol}
+                        onChange={(e) => setProtocol(e.target.value)}
+                        placeholder="e.g., Compound"
+                        required
+                        data-testid="input-protocol"
+                        className="font-mono"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="healthFactorThreshold" className="text-xs font-mono">Health Factor Threshold</Label>
+                      <Input
+                        id="healthFactorThreshold"
+                        type="number"
+                        step="0.01"
+                        value={healthFactorThreshold}
+                        onChange={(e) => setHealthFactorThreshold(e.target.value)}
+                        required
+                        data-testid="input-health-factor"
+                        className="font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {ruleType === 'PEG' && (
+                <div className="border border-blue-500/20 p-4 space-y-4 bg-blue-500/5">
+                  <h4 className="text-sm font-mono text-blue-500 uppercase">Peg Deviation Parameters</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="tokenAddress" className="text-xs font-mono">Token Address</Label>
+                      <Input
+                        id="tokenAddress"
+                        value={tokenAddress}
+                        onChange={(e) => setTokenAddress(e.target.value)}
+                        placeholder="0x..."
+                        required
+                        data-testid="input-token-address"
+                        className="font-mono"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="thresholdPrice" className="text-xs font-mono">Threshold Price ($)</Label>
+                      <Input
+                        id="thresholdPrice"
+                        type="number"
+                        step="0.01"
+                        value={thresholdPrice}
+                        onChange={(e) => setThresholdPrice(e.target.value)}
+                        required
+                        data-testid="input-threshold-price"
+                        className="font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {ruleType === 'HACK' && (
+                <div className="border border-red-500/20 p-4 space-y-4 bg-red-500/5">
+                  <h4 className="text-sm font-mono text-red-500 uppercase">Hack Detection Parameters</h4>
+                  <p className="text-sm text-muted-foreground font-mono">
+                    This rule type monitors for security incidents automatically. No additional parameters required.
+                  </p>
                 </div>
               )}
 
