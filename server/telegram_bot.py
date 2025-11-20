@@ -99,14 +99,14 @@ Votes are aggregated in real-time and visible on the web dashboard.
         
         # Parse callback data: "vote_<trigger_id>_<action_id>"
         callback_data = query.data
-        parts = callback_data.split('_')
+        parts = callback_data.split('_', 2)  # Split only on first 2 underscores
         
         if len(parts) != 3 or parts[0] != 'vote':
             await query.answer("Invalid vote data", show_alert=True)
             return
         
         trigger_id = parts[1]
-        action_id = parts[2]
+        action_id = parts[2]  # This can now contain underscores
         user_id = str(query.from_user.id)
         
         # Submit vote via API
